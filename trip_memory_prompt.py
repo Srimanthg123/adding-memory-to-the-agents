@@ -1,10 +1,11 @@
 # trip_memory_prompt.py
 import os
 from dotenv import load_dotenv
-from fastapi import FastAPI, Query
+from fastapi import FastAPI
 from langchain_openai import ChatOpenAI
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
-from langchain.schema import HumanMessage, AIMessage
+from langchain_core.messages import HumanMessage, AIMessage
+
 
 # -------------------------------
 # Environment Setup
@@ -12,42 +13,74 @@ from langchain.schema import HumanMessage, AIMessage
 load_dotenv()
 api_key = os.getenv("GEMINI_API_KEY")
 model_name = os.getenv("GEMINI_MODEL_NAME", "gemini-2.0-flash")
-base_url = os.getenv("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai/")
+base_url = os.getenv(
+    "GEMINI_BASE_URL",
+    "https://generativelanguage.googleapis.com/v1beta/openai/"
+)
 
 # -------------------------------
-# Initialize FastAPI App
+# FastAPI App
 # -------------------------------
 app = FastAPI(title="Memory-Aware Prompt Demo")
 
 # -------------------------------
-# Initialize LLM
+# LLM
 # -------------------------------
-llm = ChatOpenAI(model=model_name, api_key=api_key, base_url=base_url)
+llm = ChatOpenAI(
+    model=model_name,
+    api_key=api_key,
+    base_url=base_url
+)
 
 # -------------------------------
-# Memory-Aware Prompt Template
+# Memory-Aware Prompt
 # -------------------------------
 prompt = ChatPromptTemplate.from_messages([
-    ("system", "You are a helpful travel assistant. You remember the user's travel plans during the conversation."),
+    ("system",
+     "You are a helpful travel assistant. "
+     "You remember trip details shared earlier in the conversation."),
     MessagesPlaceholder(variable_name="chat_history"),
     ("user", "{input}")
 ])
-#-------------------------------
-# Sample Chat History 
-#------------------------------
-# Create a sample chat_history list containing alternating human and AI messages to simulate a 
-# conversation, which can be used to test prompts or memory integration.
+
+# -------------------------------
+# Manual Chat History (Demo Memory)
+# -------------------------------
+chat_history = [
+    HumanMessage(content="I want to plan a trip to Goa"),
+    AIMessage(content="Great! How many days are you planning to stay?")
+]
 
 # -------------------------------
 # Endpoint
 # -------------------------------
+@app.get("/trip_chat")
+def trip_chat(input: str):
+    # Append user message
+    chat_history.append(HumanMessage(content=input))
 
-#Create a FastAPI /trip_chat endpoint that demonstrates memory-aware prompts by appending user input to a manual chat_history, formatting the prompt with MessagesPlaceholder, 
-# invoking the LLM, and returning the user input and agent’s response.
+    # Format prompt with memory
+    messages = prompt.format_messages(
+        input=input,
+        chat_history=chat_history
+    )
+
+    # Call LLM
+    response = llm.invoke(messages)
+
+    # Append AI response
+    chat_history.append(AIMessage(content=response.content))
+
+    return {
+        "user_input": input,
+        "response": response.content,
+        "memory_size": len(chat_history)
+    }
 
 # -------------------------------
-# Run App
+# Run
 # -------------------------------
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run("trip_memory_prompt:app", host="0.0.0.0", port=8000)
+
